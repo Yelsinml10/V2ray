@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-#  PALETA DE COLORES Y ESTILOS
+#  PALETA DE COLORES
 # ==============================================================================
 BOLD='\033[1m'
 DIM='\033[2m'
@@ -9,9 +9,9 @@ RED='\033[38;5;196m'
 GREEN='\033[38;5;82m'
 YELLOW='\033[38;5;220m'
 BLUE='\033[38;5;39m'
-MAGENTA='\033[38;5;207m'
 CYAN='\033[38;5;51m'
 WHITE='\033[38;5;255m'
+MAGENTA='\033[38;5;207m'
 GRAY='\033[38;5;244m'
 NC='\033[0m'
 
@@ -62,7 +62,7 @@ get_service_status_badge() {
     elif [[ -f "$CONFIG_FILE" ]]; then
         echo -e "${RED}🔴 DETENIDO${NC}"
     else
-        echo -e "${GRAY}⚪ NO CONFIGURADO${NC}"
+        echo -e "${GRAY}⚪ SIN CONFIG${NC}"
     fi
 }
 
@@ -72,26 +72,25 @@ header() {
     local status_badge
     status_badge=$(get_service_status_badge)
 
-    echo -e "${BLUE}╭──────────────────────────────────────────────────────────────╮${NC}"
-    echo -e "${BLUE}│${NC}   ${BOLD}${CYAN}🚀 V2RAY MANAGER${NC} ${DIM}| ARM64 VPS${NC}                            ${BLUE}│${NC}"
-    echo -e "${BLUE}├──────────────────────────────────────────────────────────────┤${NC}"
-    echo -e "${BLUE}│${NC}  🌐 IP Servidor: ${WHITE}${SERVER_IP}${NC}"
-    echo -e "${BLUE}│${NC}  📊 Estado:      ${status_badge}"
-    echo -e "${BLUE}╰──────────────────────────────────────────────────────────────╯${NC}"
+    echo -e "${BLUE}┌────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${NC}  ${BOLD}${CYAN}V2RAY MANAGER${NC} ${DIM}(ARM64)${NC}                 ${BLUE}│${NC}"
+    echo -e "${BLUE}├────────────────────────────────────────┤${NC}"
+    echo -e "${BLUE}│${NC}  IP:     ${WHITE}${SERVER_IP}${NC}"
+    echo -e "${BLUE}│${NC}  Estado: ${status_badge}"
+    echo -e "${BLUE}└────────────────────────────────────────┘${NC}"
     echo
 }
 
 pause_screen() {
     echo
-    echo -e "${DIM}──────────────────────────────────────────────────────────────${NC}"
+    echo -e "${DIM}────────────────────────────────────────${NC}"
     read -r -p "$(echo -e "${YELLOW}Presiona [ENTER] para continuar...${NC}")" _
 }
 
 require_root() {
     if [[ "$EUID" -ne 0 ]]; then
         header
-        echo -e "${RED}❌ ERROR DE PERMISOS${NC}"
-        echo -e "${WHITE}Este script requiere permisos de superusuario (root).${NC}"
+        echo -e "${RED}❌ Requiere permisos de usuario root.${NC}"
         echo -e "Ejecuta: ${CYAN}sudo bash $0${NC}\n"
         exit 1
     fi
@@ -122,7 +121,7 @@ read_option() {
             return 0
         fi
 
-        echo -e "${RED}⚠️  Por favor, ingresa solo un número válido.${NC}"
+        echo -e "${RED}⚠️ Ingrese un número válido.${NC}"
     done
 }
 
@@ -171,32 +170,27 @@ is_ip_address() {
 
 install_v2ray() {
     header
-    echo -e "${CYAN}📦 INSTALACIÓN DE V2RAY CORE (${V2RAY_VERSION})${NC}\n"
+    echo -e "${CYAN}📦 INSTALANDO V2RAY...${NC}\n"
 
-    echo -e "${DIM}[1/4] Actualizando paquetes del sistema...${NC}"
     apt-get update -y >/dev/null 2>&1 || return 1
-
-    echo -e "${DIM}[2/4] Instalando dependencias necesarias...${NC}"
     apt-get install -y wget unzip curl openssl certbot python3 >/dev/null 2>&1 || return 1
 
     mkdir -p "$INSTALL_DIR"
     cd "$INSTALL_DIR" || return 1
 
-    echo -e "${DIM}[3/4] Descargando V2Ray Core ARM64...${NC}"
-    if ! wget -q --show-progress "$V2RAY_URL" -O v2ray.zip; then
-        echo -e "${RED}❌ Error al descargar el binario de V2Ray.${NC}"
+    if ! wget -q "$V2RAY_URL" -O v2ray.zip; then
+        echo -e "${RED}❌ Error al descargar V2Ray.${NC}"
         return 1
     fi
 
     if ! unzip -o v2ray.zip >/dev/null 2>&1; then
-        echo -e "${RED}❌ Error al descomprimir el archivo ZIP.${NC}"
+        echo -e "${RED}❌ Error al descomprimir.${NC}"
         return 1
     fi
 
     rm -f v2ray.zip
     chmod +x v2ray v2ctl 2>/dev/null || true
 
-    echo -e "${DIM}[4/4] Creando servicio Systemd...${NC}"
     cat > "$SERVICE_FILE" <<EOF
 [Unit]
 Description=V2Ray Core Service
@@ -216,7 +210,7 @@ EOF
     systemctl daemon-reload
     systemctl enable v2ray >/dev/null 2>&1
 
-    echo -e "\n${GREEN}✔ V2Ray se ha instalado correctamente.${NC}"
+    echo -e "${GREEN}✔ V2Ray instalado con éxito.${NC}"
 }
 
 generate_self_signed() {
@@ -233,20 +227,18 @@ generate_self_signed() {
 
     if [[ -f "${CERT_DIR}/cert.pem" && -f "${CERT_DIR}/key.pem" ]]; then
         SSL_TYPE="selfsigned"
-        echo -e "${GREEN}✔ Certificado Autofirmado generado para: ${WHITE}${DOMAIN}${NC}"
+        echo -e "${GREEN}✔ Certificado Autofirmado creado.${NC}"
         return 0
     fi
 
-    echo -e "${RED}❌ No se pudo generar el certificado SSL.${NC}"
+    echo -e "${RED}❌ Error al generar certificado.${NC}"
     return 1
 }
 
 install_letsencrypt() {
-    echo -e "\n${YELLOW}⚠️  REQUISITOS PREVIOS:${NC}"
-    echo -e " 1. Tu dominio ${WHITE}${DOMAIN}${NC} debe apuntar a la IP ${WHITE}${SERVER_IP}${NC}."
-    echo -e " 2. El puerto 80 debe estar libre para la validación.\n"
+    echo -e "\n${YELLOW}⚠️ Certbot validará:${NC} ${WHITE}${DOMAIN}${NC}"
 
-    read -r -p "$(echo -e "${CYAN}¿Deseas continuar? (s/n): ${NC}")" answer
+    read -r -p "$(echo -e "${CYAN}¿Continuar? (s/n): ${NC}")" answer
     [[ ! "$answer" =~ ^[Ss]$ ]] && return 1
 
     if ! certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email; then
@@ -265,25 +257,24 @@ install_letsencrypt() {
     chmod 644 "${CERT_DIR}/cert.pem"
 
     SSL_TYPE="letsencrypt"
-    echo -e "${GREEN}✔ Certificado Valido de Let's Encrypt obtenido con éxito.${NC}"
+    echo -e "${GREEN}✔ Certificado Let's Encrypt instalado.${NC}"
 }
 
 setup_tls() {
     header
-    echo -e "${BOLD}${WHITE}🔒 CERTIFICADO Y SEGURIDAD SSL/TLS${NC}\n"
-    echo -e " ${YELLOW}1.${NC} ${WHITE}Let's Encrypt${NC}  ${GRAY}(Recomendado - Certificado válido real)${NC}"
-    echo -e " ${YELLOW}2.${NC} ${WHITE}Autofirmado${NC}    ${GRAY}(Rápido - Requiere activar 'Allow Insecure' en el cliente)${NC}\n"
+    echo -e "${BOLD}${WHITE}🔒 CERTIFICADO SSL/TLS${NC}\n"
+    echo -e " ${YELLOW}1.${NC} Let's Encrypt ${GRAY}[Dominio]${NC}"
+    echo -e " ${YELLOW}2.${NC} Autofirmado   ${GRAY}[Rápido / IP]${NC}\n"
 
-    read_option tls_option "Selecciona un tipo de certificado [1-2]: "
+    read_option tls_option "Opción [1-2]: "
 
     case "$tls_option" in
         1)
             if is_ip_address "$DOMAIN"; then
-                echo -e "${YELLOW}⚠️  Let's Encrypt no permite direcciones IP directas.${NC}"
-                echo -e "${DIM}Cambiando a certificado Autofirmado...${NC}"
+                echo -e "${YELLOW}⚠️ IP detectada. Usando Autofirmado...${NC}"
                 generate_self_signed
             elif ! install_letsencrypt; then
-                echo -e "${YELLOW}⚠️  Falló Let's Encrypt. Generando certificado Autofirmado de respaldo...${NC}"
+                echo -e "${YELLOW}⚠️ Falló Let's Encrypt. Generando Autofirmado...${NC}"
                 generate_self_signed
             fi
             ;;
@@ -298,28 +289,28 @@ setup_tls() {
 # ==============================================================================
 
 ask_basic_config() {
-    echo -e "\n${BOLD}${WHITE}📝 DATOS BÁSICOS DE CONEXIÓN${NC}\n"
+    echo -e "\n${BOLD}${WHITE}📝 DATOS DE CONEXIÓN${NC}\n"
 
-    read_value DOMAIN "Dominio o IP del Servidor [${SERVER_IP}]:" "$SERVER_IP"
-    read_value PORT "Puerto de escucha [443]:" "443"
+    read_value DOMAIN "Dominio/IP [${SERVER_IP}]:" "$SERVER_IP"
+    read_value PORT "Puerto [443]:" "443"
 
     while ! validate_port "$PORT"; do
-        echo -e "${RED}❌ Puerto inválido. Elige un rango entre 1 y 65535.${NC}"
-        read_value PORT "Puerto de escucha [443]:" "443"
+        echo -e "${RED}❌ Puerto inválido (1-65535).${NC}"
+        read_value PORT "Puerto [443]:" "443"
     done
 }
 
 select_protocol() {
     header
-    echo -e "${BOLD}${WHITE}🌐 SELECCIONA EL PROTOCOLO A CONFIGURAR${NC}\n"
-    echo -e " ${YELLOW}1.${NC} ${WHITE}VLESS${NC}        ${GRAY}(Recomendado: Moderno, ligero y muy rápido)${NC}"
-    echo -e " ${YELLOW}2.${NC} ${WHITE}VMess${NC}        ${GRAY}(Estándar: Excelente compatibilidad global)${NC}"
-    echo -e " ${YELLOW}3.${NC} ${WHITE}Trojan${NC}       ${GRAY}(Especial: Camuflaje de tráfico como HTTPS)${NC}"
-    echo -e " ${YELLOW}4.${NC} ${WHITE}Shadowsocks${NC}  ${GRAY}(Clásico: Cifrado simple y directo)${NC}"
-    echo -e " ${YELLOW}5.${NC} ${WHITE}SOCKS5${NC}       ${GRAY}(Proxy básico: Sin cifrado pesado)${NC}"
-    echo -e " ${YELLOW}6.${NC} ${RED}<< Cancelar y regresar${NC}\n"
+    echo -e "${BOLD}${WHITE}🌐 SELECCIONA PROTOCOLO${NC}\n"
+    echo -e " ${YELLOW}1.${NC} VLESS       ${GREEN}[Recomendado]${NC}"
+    echo -e " ${YELLOW}2.${NC} VMess       ${CYAN}[Estándar]${NC}"
+    echo -e " ${YELLOW}3.${NC} Trojan      ${MAGENTA}[Camuflaje]${NC}"
+    echo -e " ${YELLOW}4.${NC} Shadowsocks ${WHITE}[Clásico]${NC}"
+    echo -e " ${YELLOW}5.${NC} SOCKS5      ${GRAY}[Proxy]${NC}"
+    echo -e " ${YELLOW}6.${NC} ${RED}<< Cancelar${NC}\n"
 
-    read_option protocol_option "Opción elegida [1-6]: "
+    read_option protocol_option "Opción [1-6]: "
 
     case "$protocol_option" in
         1) PROTOCOL="vless" ;;
@@ -328,7 +319,7 @@ select_protocol() {
         4) PROTOCOL="shadowsocks" ;;
         5) PROTOCOL="socks" ;;
         6) return 1 ;;
-        *) echo -e "${RED}❌ Opción no válida.${NC}"; return 1 ;;
+        *) echo -e "${RED}❌ Opción inválida.${NC}"; return 1 ;;
     esac
 
     return 0
@@ -336,15 +327,16 @@ select_protocol() {
 
 select_transport() {
     header
-    echo -e "${BOLD}${WHITE}🛠️  MODO DE TRANSPORTE Y CIFRADO PARA (${PROTOCOL^^})${NC}\n"
-    echo -e " ${YELLOW}1.${NC} ${WHITE}TCP Directo${NC}        ${GRAY}(Sin cifrado SSL - Conexión directa)${NC}"
-    echo -e " ${YELLOW}2.${NC} ${WHITE}TCP + TLS${NC}          ${GRAY}(Cifrado SSL estándar)${NC}"
-    echo -e " ${YELLOW}3.${NC} ${WHITE}WebSocket (WS)${NC}     ${GRAY}(Ideal para pasar a través de CDN/Cloudflare)${NC}"
-    echo -e " ${YELLOW}4.${NC} ${WHITE}WebSocket + TLS${NC}   ${GRAY}(Máxima compatibilidad CDN con HTTPS)${NC}"
-    echo -e " ${YELLOW}5.${NC} ${WHITE}gRPC${NC}               ${GRAY}(Baja latencia y evasión avanzada)${NC}"
-    echo -e " ${YELLOW}6.${NC} ${WHITE}gRPC + TLS${NC}         ${GRAY}(Recomendado para conexiones bloqueadas)${NC}\n"
+    echo -e "${BOLD}${WHITE}🛠️  TRANSPORTE PARA (${PROTOCOL^^})${NC}\n"
+    echo -e " ${YELLOW}1.${NC} TCP Directo"
+    echo -e " ${YELLOW}2.${NC} TCP + TLS"
+    echo -e " ${YELLOW}3.${NC} WebSocket (WS)"
+    echo -e " ${YELLOW}4.${NC} WebSocket + TLS ${GREEN}[CDN/Cloudflare]${NC}"
+    echo -e " ${YELLOW}5.${NC} gRPC"
+    echo -e " ${YELLOW}6.${NC} gRPC + TLS"
+    echo
 
-    read_option transport_option "Selecciona el transporte [1-6]: "
+    read_option transport_option "Opción [1-6]: "
 
     case "$transport_option" in
         1) TRANSPORT="tcp"; SECURITY="none" ;;
@@ -358,7 +350,7 @@ select_transport() {
 
     if [[ "$TRANSPORT" == "ws" ]]; then
         echo
-        read_value PATH_WS "Ruta WebSocket [/ray]:" "/ray"
+        read_value PATH_WS "Ruta WS [/ray]:" "/ray"
         [[ "$PATH_WS" != /* ]] && PATH_WS="/${PATH_WS}"
 
         read_value WS_HOST "Dominio Host WS [${DOMAIN}]:" "$DOMAIN"
@@ -586,23 +578,23 @@ generate_link() {
 
 validate_config() {
     if [[ ! -f "$CONFIG_FILE" ]]; then
-        echo -e "${RED}❌ El archivo config.json no existe.${NC}"
+        echo -e "${RED}❌ config.json no existe.${NC}"
         return 1
     fi
 
     if ! "${INSTALL_DIR}/v2ray" test -config "$CONFIG_FILE" >/dev/null 2>&1; then
-        echo -e "${RED}❌ La estructura de la configuración contiene errores.${NC}"
+        echo -e "${RED}❌ Configuración con errores.${NC}"
         return 1
     fi
 
-    echo -e "${GREEN}✔ Estructura de configuración validada correctamente.${NC}"
+    echo -e "${GREEN}✔ Configuración válida.${NC}"
 }
 
 restart_service() {
     systemctl daemon-reload
 
     if ! systemctl restart v2ray; then
-        echo -e "${RED}❌ Error al reiniciar el servicio V2Ray.${NC}"
+        echo -e "${RED}❌ Error al reiniciar V2Ray.${NC}"
         journalctl -u v2ray -n 15 --no-pager
         return 1
     fi
@@ -610,11 +602,11 @@ restart_service() {
     sleep 1.5
 
     if systemctl is-active --quiet v2ray; then
-        echo -e "${GREEN}✔ V2Ray está activo escuchando en el puerto ${PORT}.${NC}"
+        echo -e "${GREEN}✔ V2Ray activo en puerto ${PORT}.${NC}"
         return 0
     fi
 
-    echo -e "${RED}❌ El servicio intentó iniciar pero no está activo.${NC}"
+    echo -e "${RED}❌ V2Ray no logró iniciar.${NC}"
     journalctl -u v2ray -n 15 --no-pager
     return 1
 }
@@ -622,30 +614,25 @@ restart_service() {
 show_connection_data() {
     local link="$1"
 
-    echo -e "\n${BLUE}╭──────────────────────────────────────────────────────────────╮${NC}"
-    echo -e "${BLUE}│${NC}               ${BOLD}${GREEN}✅ CONFIGURACIÓN GENERADA EXITOSAMENTE${NC}         ${BLUE}│${NC}"
-    echo -e "${BLUE}╰──────────────────────────────────────────────────────────────╯${NC}\n"
+    echo -e "\n${BLUE}┌────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${NC}   ${BOLD}${GREEN}✅ CONFIGURACIÓN GENERADA${NC}           ${BLUE}│${NC}"
+    echo -e "${BLUE}└────────────────────────────────────────┘${NC}\n"
 
-    echo -e "${BOLD}${WHITE}📋 DETALLES DEL PROTOCOLO:${NC}"
+    echo -e "${BOLD}${WHITE}📋 DETALLES:${NC}"
     echo -e "  ${CYAN}• Protocolo:${NC}       ${WHITE}${PROTOCOL^^}${NC}"
-    echo -e "  ${CYAN}• Servidor / IP:${NC}   ${WHITE}${DOMAIN}${NC}"
+    echo -e "  ${CYAN}• Servidor:${NC}        ${WHITE}${DOMAIN}${NC}"
     echo -e "  ${CYAN}• Puerto:${NC}          ${WHITE}${PORT}${NC}"
 
     if [[ "$PROTOCOL" != "shadowsocks" && "$PROTOCOL" != "socks" ]]; then
         echo -e "  ${CYAN}• Transporte:${NC}      ${WHITE}${TRANSPORT}${NC}"
-        echo -e "  ${CYAN}• Cifrado TLS:${NC}     ${WHITE}${SECURITY}${NC}"
+        echo -e "  ${CYAN}• Cifrado:${NC}         ${WHITE}${SECURITY}${NC}"
     fi
 
     if [[ "$PROTOCOL" == "vmess" || "$PROTOCOL" == "vless" ]]; then
         echo -e "  ${CYAN}• UUID:${NC}            ${YELLOW}${UUID}${NC}"
     fi
 
-    if [[ "$PROTOCOL" == "trojan" ]]; then
-        echo -e "  ${CYAN}• Password:${NC}        ${YELLOW}${PASSWORD}${NC}"
-    fi
-
-    if [[ "$PROTOCOL" == "shadowsocks" ]]; then
-        echo -e "  ${CYAN}• Método Cifrado:${NC}  ${WHITE}${METHOD}${NC}"
+    if [[ "$PROTOCOL" == "trojan" || "$PROTOCOL" == "shadowsocks" ]]; then
         echo -e "  ${CYAN}• Password:${NC}        ${YELLOW}${PASSWORD}${NC}"
     fi
 
@@ -658,14 +645,11 @@ show_connection_data() {
         echo -e "  ${CYAN}• Service Name:${NC}    ${WHITE}${SERVICE_NAME}${NC}"
     fi
 
-    if [[ "$SECURITY" == "tls" ]]; then
-        echo -e "  ${CYAN}• Tipo Certificado:${NC} ${WHITE}${SSL_TYPE}${NC}"
-        if [[ "$SSL_TYPE" == "selfsigned" ]]; then
-            echo -e "\n  ${YELLOW}⚠️  Aviso: Activa 'Allow Insecure' o 'Permitir Inseguro' en tu app cliente.${NC}"
-        fi
+    if [[ "$SECURITY" == "tls" && "$SSL_TYPE" == "selfsigned" ]]; then
+        echo -e "\n  ${YELLOW}⚠️ Activa 'Allow Insecure' en tu app.${NC}"
     fi
 
-    echo -e "\n${BOLD}${WHITE}🔗 ENLACE DE IMPORTACIÓN DIRECTA (COPIAR Y PEGAR):${NC}"
+    echo -e "\n${BOLD}${WHITE}🔗 ENLACE DE IMPORTACIÓN:${NC}"
     echo -e "${GREEN}${link}${NC}"
 }
 
@@ -681,13 +665,13 @@ configure_protocol() {
             ;;
 
         trojan)
-            read_value PASSWORD "Contraseña Trojan [aleatoria]:" "$(generate_password)"
+            read_value PASSWORD "Contraseña Trojan [auto]:" "$(generate_password)"
             select_transport
             ;;
 
         shadowsocks)
-            read_value PASSWORD "Contraseña Shadowsocks [aleatoria]:" "$(generate_password)"
-            read_value METHOD "Método de cifrado [aes-256-gcm]:" "aes-256-gcm"
+            read_value PASSWORD "Contraseña SS [auto]:" "$(generate_password)"
+            read_value METHOD "Cifrado [aes-256-gcm]:" "aes-256-gcm"
             TRANSPORT="tcp"
             SECURITY="none"
             ;;
@@ -721,11 +705,11 @@ configure_protocol() {
 edit_config() {
     header
     if [[ ! -f "$CONFIG_FILE" ]]; then
-        echo -e "${RED}❌ No existe ningún archivo de configuración.${NC}"
+        echo -e "${RED}❌ No existe config.json.${NC}"
         return
     fi
 
-    echo -e "${CYAN}✍️  Editando ${CONFIG_FILE}...${NC}\n"
+    echo -e "${CYAN}✍️ Editando config.json...${NC}\n"
     if command -v nano >/dev/null 2>&1; then
         nano "$CONFIG_FILE"
     else
@@ -735,16 +719,16 @@ edit_config() {
 
 start_v2ray() {
     header
-    echo -e "${CYAN}▶️  Iniciando V2Ray...${NC}\n"
+    echo -e "${CYAN}▶️ Iniciando V2Ray...${NC}\n"
     systemctl start v2ray
     systemctl status v2ray --no-pager
 }
 
 stop_v2ray() {
     header
-    echo -e "${CYAN}⏹️  Deteniendo V2Ray...${NC}\n"
+    echo -e "${CYAN}⏹️ Deteniendo V2Ray...${NC}\n"
     systemctl stop v2ray
-    echo -e "${GREEN}✔ El servicio V2Ray se ha detenido.${NC}"
+    echo -e "${GREEN}✔ Servicio detenido.${NC}"
 }
 
 restart_v2ray() {
@@ -756,20 +740,20 @@ restart_v2ray() {
 
 status_v2ray() {
     header
-    echo -e "${CYAN}📊 ESTADO DEL SERVICIO SYSTEMD${NC}\n"
+    echo -e "${CYAN}📊 ESTADO DEL SERVICIO${NC}\n"
     systemctl status v2ray --no-pager
 }
 
 logs_v2ray() {
     header
-    echo -e "${CYAN}📜 REGISTROS EN TIEMPO REAL (Presiona CTRL+C para salir)${NC}\n"
+    echo -e "${CYAN}📜 REGISTROS (CTRL+C para salir)${NC}\n"
     journalctl -u v2ray -f -n 20
 }
 
 uninstall_v2ray() {
     header
-    echo -e "${RED}⚠️  DESINSTALACIÓN COMPLETA DE V2RAY${NC}\n"
-    read -r -p "$(echo -e "${YELLOW}¿Estás seguro de eliminar V2Ray y sus configuraciones? (s/n): ${NC}")" answer
+    echo -e "${RED}⚠️ DESINSTALAR V2RAY${NC}\n"
+    read -r -p "$(echo -e "${YELLOW}¿Eliminar V2Ray por completo? (s/n): ${NC}")" answer
     [[ ! "$answer" =~ ^[Ss]$ ]] && return
 
     systemctl stop v2ray 2>/dev/null || true
@@ -778,28 +762,28 @@ uninstall_v2ray() {
     rm -f "$SERVICE_FILE"
     systemctl daemon-reload
 
-    echo -e "\n${GREEN}✔ V2Ray ha sido completamente removido del sistema.${NC}"
+    echo -e "\n${GREEN}✔ V2Ray desinstalado.${NC}"
 }
 
 show_main_menu() {
     header
 
     echo -e "${BOLD}${WHITE}🚀 CONFIGURACIÓN DE RED${NC}"
-    echo -e " ${YELLOW}1.${NC} ${WHITE}Configurar Nuevo Protocolo${NC}  ${GRAY}(VLESS, VMess, Trojan, SS, SOCKS5)${NC}"
-    echo -e " ${YELLOW}2.${NC} ${WHITE}Editar Configuración JSON${NC}   ${GRAY}(Abrir con editor de texto)${NC}"
+    echo -e " ${YELLOW}1.${NC} Configurar Protocolo"
+    echo -e " ${YELLOW}2.${NC} Editar Config JSON"
     echo
     echo -e "${BOLD}${WHITE}⚙️  GESTIÓN DEL SERVICIO${NC}"
     echo -e " ${YELLOW}3.${NC} ${GREEN}Iniciar V2Ray${NC}"
     echo -e " ${YELLOW}4.${NC} ${RED}Detener V2Ray${NC}"
     echo -e " ${YELLOW}5.${NC} ${CYAN}Reiniciar V2Ray${NC}"
-    echo -e " ${YELLOW}6.${NC} ${WHITE}Ver Estado Detallado${NC}"
+    echo -e " ${YELLOW}6.${NC} Estado Detallado"
     echo
-    echo -e "${BOLD}${WHITE}🔧 MANTENIMIENTO Y SALIDA${NC}"
-    echo -e " ${YELLOW}7.${NC} ${WHITE}Ver Logs en Tiempo Real${NC}"
-    echo -e " ${YELLOW}8.${NC} ${RED}Desinstalar V2Ray completamente${NC}"
-    echo -e " ${YELLOW}9.${NC} ${WHITE}Salir del Script${NC}"
+    echo -e "${BOLD}${WHITE}🔧 MANTENIMIENTO${NC}"
+    echo -e " ${YELLOW}7.${NC} Ver Logs en Vivo"
+    echo -e " ${YELLOW}8.${NC} ${RED}Desinstalar V2Ray${NC}"
+    echo -e " ${YELLOW}9.${NC} Salir"
     echo
-    echo -e "${BLUE}──────────────────────────────────────────────────────────────${NC}"
+    echo -e "${BLUE}────────────────────────────────────────${NC}"
 }
 
 main() {
@@ -807,8 +791,8 @@ main() {
 
     if [[ ! -x "${INSTALL_DIR}/v2ray" ]]; then
         header
-        echo -e "${YELLOW}⚠️  V2Ray no está instalado en tu sistema.${NC}\n"
-        read -r -p "$(echo -e "${CYAN}¿Deseas instalar V2Ray Core ahora? (s/n): ${NC}")" answer
+        echo -e "${YELLOW}⚠️ V2Ray no está instalado.${NC}\n"
+        read -r -p "$(echo -e "${CYAN}¿Instalar ahora? (s/n): ${NC}")" answer
 
         if [[ "$answer" =~ ^[Ss]$ ]]; then
             install_v2ray || exit 1
@@ -821,7 +805,7 @@ main() {
 
     while true; do
         show_main_menu
-        read_option main_option "Selecciona una opción [1-9]: "
+        read_option main_option "Opción [1-9]: "
 
         case "$main_option" in
             1) configure_protocol; pause_screen ;;
@@ -833,11 +817,11 @@ main() {
             7) logs_v2ray ;;
             8) uninstall_v2ray; pause_screen ;;
             9)
-                echo -e "\n${GREEN}👋 ¡Hasta luego! Gracias por usar V2Ray Manager.${NC}\n"
+                echo -e "\n${GREEN}👋 ¡Hasta luego!${NC}\n"
                 exit 0
                 ;;
             *)
-                echo -e "${RED}❌ Opción no válida.${NC}"
+                echo -e "${RED}❌ Opción inválida.${NC}"
                 sleep 1
                 ;;
         esac
