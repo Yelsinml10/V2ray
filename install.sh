@@ -1,3 +1,4 @@
+cat << 'EOF' > /usr/local/bin/v2ray
 #!/bin/bash
 
 # ==============================================================================
@@ -21,6 +22,7 @@ NC='\033[0m'
 V2RAY_VERSION="v5.51.2"
 V2RAY_URL="https://github.com/v2fly/v2ray-core/releases/download/${V2RAY_VERSION}/v2ray-linux-arm64-v8a.zip"
 
+INSTALL_BIN="/usr/local/bin/v2ray"
 INSTALL_DIR="/usr/local/v2ray"
 CONFIG_FILE="${INSTALL_DIR}/config.json"
 SERVICE_FILE="/etc/systemd/system/v2ray.service"
@@ -41,6 +43,29 @@ PROTOCOL=""
 TRANSPORT="tcp"
 SECURITY="none"
 SSL_TYPE="none"
+
+# ==============================================================================
+#  AUTO-INSTALACIÓN Y ACCESOS DIRECTOS
+# ==============================================================================
+
+install_self_command() {
+    local current_script
+    current_script=$(readlink -f "$0" 2>/dev/null || echo "$0")
+
+    if [[ "$current_script" != "$INSTALL_BIN" ]]; then
+        cp "$current_script" "$INSTALL_BIN"
+        chmod +x "$INSTALL_BIN"
+        ln -sf "$INSTALL_BIN" "/usr/local/bin/menu"
+
+        header
+        echo -e "${GREEN}✅ MENÚ INSTALADO CORRECTAMENTE${NC}"
+        echo -e "${WHITE}A partir de ahora puedes escribir:${NC}"
+        echo -e "  ${CYAN}• v2ray${NC}"
+        echo -e "  ${CYAN}• menu${NC}"
+        echo -e "${WHITE}en tu terminal para abrir el menú.${NC}"
+        pause_screen
+    fi
+}
 
 # ==============================================================================
 #  FUNCIONES DE INTERFAZ Y UTILIDADES
@@ -165,12 +190,12 @@ is_ip_address() {
 }
 
 # ==============================================================================
-#  INSTALACIÓN Y CERTIFICADOS
+#  INSTALACIÓN DE V2RAY CORE Y CERTIFICADOS
 # ==============================================================================
 
 install_v2ray() {
     header
-    echo -e "${CYAN}📦 INSTALANDO V2RAY...${NC}\n"
+    echo -e "${CYAN}📦 INSTALANDO V2RAY CORE...${NC}\n"
 
     apt-get update -y >/dev/null 2>&1 || return 1
     apt-get install -y wget unzip curl openssl certbot python3 >/dev/null 2>&1 || return 1
@@ -179,7 +204,7 @@ install_v2ray() {
     cd "$INSTALL_DIR" || return 1
 
     if ! wget -q "$V2RAY_URL" -O v2ray.zip; then
-        echo -e "${RED}❌ Error al descargar V2Ray.${NC}"
+        echo -e "${RED}❌ Error al descargar V2Ray Core.${NC}"
         return 1
     fi
 
@@ -191,7 +216,7 @@ install_v2ray() {
     rm -f v2ray.zip
     chmod +x v2ray v2ctl 2>/dev/null || true
 
-    cat > "$SERVICE_FILE" <<EOF
+    cat > "$SERVICE_FILE" <<EOFS
 [Unit]
 Description=V2Ray Core Service
 After=network.target
@@ -205,7 +230,7 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-EOF
+EOFS
 
     systemctl daemon-reload
     systemctl enable v2ray >/dev/null 2>&1
@@ -374,7 +399,7 @@ select_transport() {
 }
 
 write_base_config() {
-    cat > "$CONFIG_FILE" <<EOF
+    cat > "$CONFIG_FILE" <<EOFC
 {
   "log": {
     "loglevel": "warning"
@@ -388,6 +413,10 @@ write_base_config() {
       "streamSettings": {
         "network": "${TRANSPORT}",
         "security": "${SECURITY}"
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"]
       }
     }
   ],
@@ -398,7 +427,7 @@ write_base_config() {
     }
   ]
 }
-EOF
+EOFC
 }
 
 add_client_settings() {
@@ -412,12 +441,15 @@ with open(config_file, encoding="utf-8") as file:
 
 settings = config["inbounds"][0]["settings"]
 
-if protocol in ("vmess", "vless"):
-    settings["clients"] = [{"id": uuid}]
+if protocol == "vless":
+    settings["clients"] = [{"id": uuid, "level": 0}]
     settings["decryption"] = "none"
 
+if protocol == "vmess":
+    settings["clients"] = [{"id": uuid, "alterId": 0, "level": 0}]
+
 if protocol == "trojan":
-    settings["clients"] = [{"password": password}]
+    settings["clients"] = [{"password": password, "level": 0}]
 
 if protocol == "socks":
     settings["auth"] = "noauth"
@@ -429,10 +461,10 @@ PY
 }
 
 add_stream_settings() {
-    python3 - "$CONFIG_FILE" "$TRANSPORT" "$SECURITY" "$PATH_WS" "$WS_HOST" "$SERVICE_NAME" "$CERT_DIR" <<'PY'
+    python3 - "$CONFIG_FILE" "$TRANSPORT" "$SECURITY" "$PATH_WS" "$WS_HOST" "$SERVICE_NAME" "$CERT_DIR" "$DOMAIN" <<'PY'
 import json, sys
 
-config_file, transport, security, path_ws, ws_host, service_name, cert_dir = sys.argv[1:8]
+config_file, transport, security, path_ws, ws_host, service_name, cert_dir, domain = sys.argv[1:9]
 
 with open(config_file, encoding="utf-8") as file:
     config = json.load(file)
@@ -442,7 +474,7 @@ stream = config["inbounds"][0]["streamSettings"]
 if transport == "ws":
     stream["wsSettings"] = {
         "path": path_ws,
-        "headers": {"Host": ws_host}
+        "headers": {"Host": ws_host if ws_host else domain}
     }
 
 if transport == "grpc":
@@ -451,8 +483,9 @@ if transport == "grpc":
     }
 
 if security == "tls":
+    sni_target = ws_host if (ws_host and transport == "ws") else domain
     stream["tlsSettings"] = {
-        "serverName": ws_host if transport == "ws" else "",
+        "serverName": sni_target,
         "certificates": [
             {
                 "certificateFile": f"{cert_dir}/cert.pem",
@@ -470,7 +503,7 @@ generate_config() {
     mkdir -p "$INSTALL_DIR"
 
     if [[ "$PROTOCOL" == "shadowsocks" ]]; then
-        cat > "$CONFIG_FILE" <<EOF
+        cat > "$CONFIG_FILE" <<EOFS
 {
   "log": {
     "loglevel": "warning"
@@ -494,7 +527,7 @@ generate_config() {
     }
   ]
 }
-EOF
+EOFS
         return 0
     fi
 
@@ -698,10 +731,6 @@ configure_protocol() {
     show_connection_data "$link"
 }
 
-# ==============================================================================
-#  ACCIONES DE SERVICIO Y MENÚ PRINCIPAL
-# ==============================================================================
-
 edit_config() {
     header
     if [[ ! -f "$CONFIG_FILE" ]]; then
@@ -760,9 +789,11 @@ uninstall_v2ray() {
     systemctl disable v2ray 2>/dev/null || true
     rm -rf "$INSTALL_DIR"
     rm -f "$SERVICE_FILE"
+    rm -f "$INSTALL_BIN"
+    rm -f "/usr/local/bin/menu"
     systemctl daemon-reload
 
-    echo -e "\n${GREEN}✔ V2Ray desinstalado.${NC}"
+    echo -e "\n${GREEN}✔ V2Ray desinstalado del sistema.${NC}"
 }
 
 show_main_menu() {
@@ -788,10 +819,11 @@ show_main_menu() {
 
 main() {
     require_root
+    install_self_command
 
     if [[ ! -x "${INSTALL_DIR}/v2ray" ]]; then
         header
-        echo -e "${YELLOW}⚠️ V2Ray no está instalado.${NC}\n"
+        echo -e "${YELLOW}⚠️ V2Ray Core no está instalado.${NC}\n"
         read -r -p "$(echo -e "${CYAN}¿Instalar ahora? (s/n): ${NC}")" answer
 
         if [[ "$answer" =~ ^[Ss]$ ]]; then
@@ -829,3 +861,6 @@ main() {
 }
 
 main
+EOF
+chmod +x /usr/local/bin/v2ray
+ln -sf /usr/local/bin/v2ray /usr/local/bin/menuV2
