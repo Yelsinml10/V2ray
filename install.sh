@@ -55,16 +55,10 @@ install_self_command() {
     if [[ "$current_script" != "$INSTALL_BIN" ]]; then
         cp "$current_script" "$INSTALL_BIN"
         chmod +x "$INSTALL_BIN"
-        ln -sf "$INSTALL_BIN" "/usr/local/bin/menu"
-
-        header
-        echo -e "${GREEN}✅ MENÚ INSTALADO CORRECTAMENTE${NC}"
-        echo -e "${WHITE}A partir de ahora puedes escribir:${NC}"
-        echo -e "  ${CYAN}• v2ray${NC}"
-        echo -e "  ${CYAN}• menu${NC}"
-        echo -e "${WHITE}en tu terminal para abrir el menú.${NC}"
-        pause_screen
     fi
+    
+    # Crear enlace simbólico para menuV2
+    ln -sf "$INSTALL_BIN" "/usr/local/bin/menuV2"
 }
 
 # ==============================================================================
@@ -194,8 +188,7 @@ is_ip_address() {
 # ==============================================================================
 
 install_v2ray() {
-    header
-    echo -e "${CYAN}📦 INSTALANDO V2RAY CORE...${NC}\n"
+    echo -e "${CYAN}📦 INSTALANDO DEPENDENCIAS Y V2RAY CORE...${NC}\n"
 
     apt-get update -y >/dev/null 2>&1 || return 1
     apt-get install -y wget unzip curl openssl certbot python3 >/dev/null 2>&1 || return 1
@@ -203,19 +196,22 @@ install_v2ray() {
     mkdir -p "$INSTALL_DIR"
     cd "$INSTALL_DIR" || return 1
 
+    echo -e "${CYAN}⬇️  Descargando V2Ray Core (${V2RAY_VERSION})...${NC}"
     if ! wget -q "$V2RAY_URL" -O v2ray.zip; then
         echo -e "${RED}❌ Error al descargar V2Ray Core.${NC}"
         return 1
     fi
 
+    echo -e "${CYAN}📂 Descomprimiendo archivos...${NC}"
     if ! unzip -o v2ray.zip >/dev/null 2>&1; then
-        echo -e "${RED}❌ Error al descomprimir.${NC}"
+        echo -e "${RED}❌ Error al descomprimir V2Ray.${NC}"
         return 1
     fi
 
     rm -f v2ray.zip
     chmod +x v2ray v2ctl 2>/dev/null || true
 
+    echo -e "${CYAN}⚙️  Configurando servicio systemd...${NC}"
     cat > "$SERVICE_FILE" <<EOFS
 [Unit]
 Description=V2Ray Core Service
@@ -235,7 +231,8 @@ EOFS
     systemctl daemon-reload
     systemctl enable v2ray >/dev/null 2>&1
 
-    echo -e "${GREEN}✔ V2Ray instalado con éxito.${NC}"
+    echo -e "${GREEN}✔ V2Ray Core instalado con éxito.${NC}"
+    return 0
 }
 
 generate_self_signed() {
@@ -790,7 +787,7 @@ uninstall_v2ray() {
     rm -rf "$INSTALL_DIR"
     rm -f "$SERVICE_FILE"
     rm -f "$INSTALL_BIN"
-    rm -f "/usr/local/bin/menu"
+    rm -f "/usr/local/bin/menuV2"
     systemctl daemon-reload
 
     echo -e "\n${GREEN}✔ V2Ray desinstalado del sistema.${NC}"
@@ -821,20 +818,26 @@ main() {
     require_root
     install_self_command
 
+    # Si V2Ray Core no está instalado, realizar la instalación directa
     if [[ ! -x "${INSTALL_DIR}/v2ray" ]]; then
         header
-        echo -e "${YELLOW}⚠️ V2Ray Core no está instalado.${NC}\n"
-        read -r -p "$(echo -e "${CYAN}¿Instalar ahora? (s/n): ${NC}")" answer
-
-        if [[ "$answer" =~ ^[Ss]$ ]]; then
-            install_v2ray || exit 1
-            pause_screen
-        else
-            echo -e "${RED}Operación cancelada.${NC}"
+        echo -e "${CYAN}🚀 Iniciando instalación de V2Ray...${NC}\n"
+        if install_v2ray; then
+            echo
+            echo -e "${GREEN}====================================================${NC}"
+            echo -e "${GREEN}✅ ¡INSTALACIÓN COMPLETADA CON ÉXITO!${NC}"
+            echo -e "${WHITE}Ahora puedes acceder al menú en cualquier momento escribiendo:${NC}"
+            echo -e "  ${CYAN}• menuV2${NC}"
+            echo -e "  ${CYAN}• v2ray${NC}"
+            echo -e "${GREEN}====================================================${NC}\n"
             exit 0
+        else
+            echo -e "${RED}❌ Ocurrió un error en la instalación.${NC}"
+            exit 1
         fi
     fi
 
+    # Si V2Ray ya está instalado, mostrar el menú
     while true; do
         show_main_menu
         read_option main_option "Opción [1-9]: "
@@ -863,4 +866,4 @@ main() {
 main
 EOF
 chmod +x /usr/local/bin/v2ray
-ln -sf /usr/local/bin/v2ray /usr/local/bin/menuV2
+/usr/local/bin/v2ray
